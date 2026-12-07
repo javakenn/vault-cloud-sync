@@ -21,6 +21,7 @@ const mutation = z.object({
 async function secure(a: string | undefined, b: string | undefined) {
   if (!a || !b || a.length < 24) return false;
   const encoder = new TextEncoder();
+  if (encoder.encode(a).length !== encoder.encode(b).length) return false;
   const key = await crypto.subtle.importKey(
     "raw",
     encoder.encode(a),

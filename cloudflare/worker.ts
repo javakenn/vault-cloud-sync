@@ -25,11 +25,16 @@ export default {
             headers: [...req.headers],
           }).then(
             async (response) =>
-              new Response(await response.arrayBuffer(), {
-                status: response.status,
-                statusText: response.statusText,
-                headers: [...response.headers],
-              }),
+              new Response(
+                [204, 205, 304].includes(response.status)
+                  ? null
+                  : await response.arrayBuffer(),
+                {
+                  status: response.status,
+                  statusText: response.statusText,
+                  headers: [...response.headers],
+                },
+              ),
           ),
       },
       readOnly: env.READ_ONLY === "1",
