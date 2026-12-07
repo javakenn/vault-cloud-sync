@@ -1,43 +1,38 @@
 # Vault Cloud Sync
 
-Sync an Obsidian vault across desktop, iPhone and Android using **your own Cloudflare account**. The repository contains both the plugin and the Workers + D1 + private R2 backend. No developer-hosted service or developer credentials are required.
+**Your Obsidian notes, on every device, in your own Cloudflare account.**
 
-[中文使用指南](docs/README.zh-CN.md) · [Privacy](PRIVACY.md) · [Self-hosting](docs/SELF-HOSTING.md)
+[中文说明与使用指南](docs/README.zh-CN.md) · [Install the plugin](https://community.obsidian.md/plugins/ob-collector) · [Latest release](https://github.com/javakenn/vault-cloud-sync/releases/latest)
 
-## What it does
+Vault Cloud Sync is an MIT-licensed Obsidian plugin and self-hosted sync backend. Deploy once to your Cloudflare account, then connect desktop, iPhone/iPad and Android vaults with independent device credentials. You own the Worker, D1 database and private R2 bucket. No developer-hosted sync account is required.
 
-- Two-way synchronization of notes and ordinary attachments, including files saved by other plugins.
-- SHA-256 integrity checks and 1 MiB content-addressed chunks.
-- Conflict copies for concurrent edits; deletion propagation, file history and restore.
-- Independent, revocable device tokens and separate cloud vaults.
-- Authenticated ETags to avoid downloading unchanged manifests.
-- A setup wizard that creates your Cloudflare resources and generates private device installation packages.
+## Why use it?
 
-This is a community project, not the official Obsidian Sync service. The plugin interface is currently Chinese. The plugin is available in the [Community directory](https://community.obsidian.md/plugins/ob-collector). The directory's automated scorecard and manual review are separate: Caution indicates scan findings, not a waiting-list position. Version 0.3.1 addresses the 0.3.0 source warnings and adds release provenance; check the live scorecard for the result of the new scan.
-
-## Start here: first device, then the others
-
-You need a computer for the initial Cloudflare deployment. Phones only need Obsidian and their own device package/configuration; you do not install Node.js or deploy another backend on each phone.
-
-| What you want to do | Start here |
+| Need | What this project provides |
 | --- | --- |
-| Deploy with your own Cloudflare account | Steps 1–2 below |
-| Create a local Obsidian vault and add the plugin | [Installation walkthrough](docs/INSTALL.md) |
-| Add the plugin to an existing vault | [Existing vault instructions](docs/INSTALL.md#existing-vault) |
-| Connect iPhone or Android | [Mobile installation](docs/INSTALL.md#iphone-and-ipad) |
-| Create a separate cloud vault or another device | [Device and vault management](#manage-devices-and-additional-vaults) |
-| Build the plugin yourself | [Build from source](docs/INSTALL.md#build-the-plugin-from-source) |
-| Read the full Chinese walkthrough | [中文：从零开始使用](docs/README.zh-CN.md) |
+| Control where notes are stored | Deploy the complete backend in your own Cloudflare account; no shared author backend. |
+| Keep ordinary Markdown and attachments | Sync vault files, including files saved by collection tools and other plugins. |
+| Edit on several devices | Two-way sync, concurrent-edit conflict copies, file history and restore. |
+| Add or remove a device | Generate a separate token per installation and revoke future access to a lost device. |
+| Separate personal/work vaults | Give each cloud vault its own ID; devices with the same ID share content. |
+| Inspect or extend the system | Open plugin, backend, deployment wizard and automated tests in one repository. |
 
-### 1. Prepare the computer and Cloudflare
+This suits people comfortable running an initial setup command and maintaining their own cloud resources. It is a community project, separate from Obsidian Sync. The code is free; Cloudflare may charge for your usage. It does **not** provide end-to-end encryption, guaranteed mobile background sync or independent backups. The plugin and setup interface are currently Chinese; the button translations below explain the flow.
 
-1. Install [Obsidian](https://obsidian.md/download), [Node.js 22+](https://nodejs.org/en/download) and [Git](https://git-scm.com/downloads) on your computer. Use Terminal on macOS/Linux or PowerShell on Windows. Run `node --version`, `npm --version` and `git --version` to confirm all three commands work.
-2. Sign in to your own [Cloudflare dashboard](https://dash.cloudflare.com/). Open **R2 Object Storage** and complete initial activation. The dashboard may request a payment method and billing agreement; review the current terms yourself. The wizard does not buy a paid Workers plan or domain.
-3. Back up your existing notes. Keep the vault you will synchronize outside folders managed by iCloud, OneDrive, Dropbox or another sync engine. On a Mac, a local `Vaults` folder in your home directory is one option; Documents/Desktop may themselves be in iCloud.
+## How it fits together
 
-### 2. Create your backend and device packages
+```text
+Desktop vault ─┐                   Your Cloudflare account
+              ├── HTTPS ── Worker ── D1 (devices and version metadata)
+iPhone vault ─┤                   └─ private R2 (attachment/content chunks)
+Android vault ┘
+```
 
-Run these commands in order, **once on the computer**:
+Each device keeps a normal local Obsidian vault. The backend stores versions and chunks; this is not Git-based note synchronization. Collections and web clipping are handled by your preferred tools; their saved vault files can then sync here.
+
+## 1. Deploy your own backend — once
+
+Requirements: a computer with [Node.js 22+](https://nodejs.org/en/download), [Git](https://git-scm.com/downloads), [Obsidian](https://obsidian.md/download), and your own Cloudflare account with **R2 activated**. Initial R2 activation may require billing details and acceptance of Cloudflare's terms. The wizard does not purchase a paid Workers plan or a domain.
 
 ```sh
 git clone https://github.com/javakenn/vault-cloud-sync.git
@@ -46,100 +41,90 @@ npm ci
 npm run setup:cloudflare
 ```
 
-At the prompts:
+Complete the Cloudflare authorization, choose your own account and a project name such as `my-vault-sync`. The wizard creates the Worker, D1 and private R2, applies migrations and generates per-device packages. Wait for its actual service URL and output paths. It does not upload notes during setup.
 
-1. Complete Cloudflare authorization in the browser opened by Wrangler. Return to the terminal afterward. If it times out, run `npx wrangler login`, complete the new authorization promptly, then rerun the setup command; do not keep refreshing an old localhost callback URL.
-2. Select your own account if several are available.
-3. Enter a new project name, for example `my-vault-sync`. Use 3–48 lowercase letters, digits or hyphens, starting with a letter. This is an infrastructure name, not your local vault name. The default cloud vault ID is `notes`.
-4. Wait for a service URL and three device-package paths. The wizard creates a Worker, D1 database and private R2 bucket, applies migrations, provisions a private administrator secret, verifies the service and creates independent Mac/iPhone/Android tokens. It does not upload your existing notes at this stage.
+The default cloud vault ID is `notes`. The example URL `https://my-vault-sync.your-account.workers.dev` is a placeholder: use the URL printed by your deployment.
 
-A successful run prints a service URL in this form (example only):
-
-```text
-https://my-vault-sync.your-account.workers.dev
-```
-
-Open your actual URL in a browser; it is your device-management page. Your service URL and tokens are already included in the generated device JSONs. No author resources or credentials are needed.
-
-All generated files are in the **project folder you just cloned**. `.data` is hidden on many systems; macOS Finder uses `Command+Shift+.` to show hidden files, while Windows Explorer uses **View → Show → Hidden items**. You can also navigate directly to these paths in your file manager:
-
-| File, relative to the project folder | What to do with it |
+| Generated file, relative to this project | Purpose |
 | --- | --- |
-| `.data/devices/notes/mac-vault.zip` | Start with a new, preconfigured desktop vault |
-| `.data/devices/notes/mac.json` | Connect an existing desktop vault |
-| `.data/devices/notes/iphone-vault.zip` / `iphone.json` | Transfer privately to the iPhone only |
-| `.data/devices/notes/android-vault.zip` / `android.json` | Transfer privately to the Android only |
-| `.data/admin-secret.json` | Administrator credential for the management page; use only its `ADMIN_TOKEN` value |
-| `.data/setup-state.json` | Setup progress and service URL; keep privately |
-| `wrangler.local.jsonc` | Your saved Cloudflare bindings; keep privately |
+| `.data/admin-secret.json` | Management page login: copy only the `ADMIN_TOKEN` value. |
+| `.data/devices/notes/mac.json` | Import into your first desktop vault. |
+| `.data/devices/notes/iphone.json` / `android.json` | Import into the corresponding phone only. |
+| `.data/devices/notes/mac-vault.zip` | Optional new desktop vault with plugin and connection preinstalled. |
+| `.data/setup-state.json` | Resume state and actual service URL. |
+| `wrangler.local.jsonc` | Your own resource bindings for later backend updates. |
 
-Do not copy the administrator JSON into the plugin. Device JSONs and vault ZIPs contain device credentials: never publish them, attach them to issues or upload them as releases. Back up `.data` privately. Rerun the same setup command after a transient failure; see [partial-provisioning recovery](docs/SELF-HOSTING.md#retry-and-recovery) if an existing-resource conflict remains.
+**Keep `.data`, device JSONs/ZIPs and local bindings private.** They are excluded from Git. Back them up privately and retain this project directory. Retry a failed setup from the same directory; see [self-hosting and recovery](docs/SELF-HOSTING.md).
 
-### 3. Create a local vault and add the plugin
+## 2. Connect the first computer
 
-**Try a new vault first:** unzip `mac-vault.zip` into a local folder outside any other sync service. It contains `Cloud Notes`, including a hidden configuration folder. In Obsidian, choose **Open folder as vault**, then select `Cloud Notes` itself. Trust the vault you generated, enable **Vault Cloud Sync** under **Settings → Community plugins**, open its settings, click **连接** under **保存并验证连接**, then enable **启用仓库双向同步** and click **同步** under **立即同步**.
+1. Back up your notes. Create/open a **local** Obsidian vault outside iCloud Drive, OneDrive, Dropbox or another sync engine. A `Vaults` folder in your home directory is one option; Desktop/Documents may themselves be in iCloud.
+2. In that vault, open **Settings → Community plugins**, enable community plugins, install **Vault Cloud Sync**, then enable it. Installation is **per vault**, not per computer. If search cannot find it, open the [official listing](https://community.obsidian.md/plugins/ob-collector) and click **Add to Obsidian**, or open `obsidian://show-plugin?id=ob-collector`.
+3. Open this device's `mac.json` as text. Copy the complete JSON into **导入设备连接配置** (Import device connection), then click **导入** (Import).
+4. Verify the displayed device/cloud vault. **连接** (Connect) under **保存并验证连接** checks the connection. The server and device token are filled automatically by import; **never paste the administrator token here**.
+5. Turn on **启用仓库双向同步** (Enable two-way sync), click **同步** under **立即同步** (Sync now), and wait for **已同步** (Synced).
+6. Start with a test note and small image. Once they sync successfully, use your backed-up real vault. First sync merges local and cloud files; conflicting same-path content is preserved in conflict copies.
 
-The package already includes the plugin and this device's connection. This is a new empty vault, not a copy of your existing notes.
+If Community installation is unavailable, install the three files from the same [release](https://github.com/javakenn/vault-cloud-sync/releases/latest): `main.js`, `manifest.json`, `styles.css`, under `<vault>/.obsidian/plugins/ob-collector/`. **Source code ZIP is not an install package.** See the [full installation guide](docs/INSTALL.md#existing-vault) for the exact layout and generated-vault alternative.
 
-**Use an existing vault:** install the three plugin files into that vault and import `mac.json`. See the [exact folder layout, download links and button sequence](docs/INSTALL.md#existing-vault). Obsidian installs plugins **per vault**; installing in another vault does not install it here. Do not copy another vault's `data.json` or sync baseline.
+## 3. Connect iPhone/iPad or Android
 
-### 4. Confirm the first sync before connecting a phone
+1. Create a new local vault in mobile Obsidian. On iPhone/iPad, turn **Save in iCloud Drive** off. You do not deploy another backend on the phone.
+2. Enable community plugins. Install **Vault Cloud Sync** from Browse. If search is empty, open the [official listing](https://community.obsidian.md/plugins/ob-collector) in Safari/browser and tap **Add to Obsidian**; allow it to open Obsidian, then install and enable the plugin. The direct URI is `obsidian://show-plugin?id=ob-collector`.
+3. Privately transfer this phone's `iphone.json` or `android.json`, copy its entire contents and import it in the plugin. Use the **same server and cloud vault ID** as the computer, with a **different device token**.
+4. Enable sync and run Sync now. Keep Obsidian in the foreground until the initial download completes.
+5. Check the computer's note/image. Edit the test note on the phone, sync both devices and confirm the edit arrives on the computer.
 
-1. On the computer, create `Sync test.md` with a few lines and add a small image. Run **立即同步**. The plugin should report **仓库云同步 · 已同步**.
-2. After the first device's upload finishes, connect the phone using its own `iphone-vault.zip`/`iphone.json` or `android-vault.zip`/`android.json`. Follow [mobile steps](docs/INSTALL.md#iphone-and-ipad), preserving hidden configuration files.
-3. Keep Obsidian open on the phone, run sync and confirm the note and image appear. Edit one line on the phone, sync, then sync the computer and confirm the edit arrives.
-4. Only after this disposable test succeeds, connect a backed-up real vault. The first connection merges local and remote files; it is not a one-way overwrite. All devices for the same notes must use the same cloud vault ID and different device tokens.
+iPhone direct-link installation has been user-confirmed. This is not a guarantee for every OS/app version; validate synchronization on your devices. If direct installation fails, see [mobile installation alternatives](docs/INSTALL.md#iphone-and-ipad). iOS Files cannot generally edit hidden plugin folders, so do not rely on copying three files through Files or overwrite a real vault.
 
-Physical mobile installation remains to be verified on your device. If iOS does not recognize a copied local vault, use the supported installation alternatives in the [installation guide](docs/INSTALL.md#iphone-and-ipad) instead of overwriting an existing vault.
+## Add another device or cloud vault
 
-## Manage devices and additional vaults
+Open **your deployment's service URL** in a browser:
 
-Open the service URL printed by the wizard. Open `.data/admin-secret.json` in a text editor and copy **only the value of `ADMIN_TOKEN`**, without the JSON braces, key name or quotes. Paste it into **管理员令牌**, leave **云端仓库 ID** as `notes` (or your chosen ID), and click **连接管理**. Enter a device name and click **生成设备配置**; copy the complete resulting device JSON into that device's plugin settings. The ID may be new: the first device creation registers its access, and the first file commit creates the vault's version record. No manual database editing is needed. The management page keeps credentials only in page memory; use its sign-out button afterward. Copy only a device configuration to Obsidian.
+1. Enter the **administrator token** from `.data/admin-secret.json` and a cloud vault ID such as `notes`; click **连接管理** (Connect management). “Service healthy” alone does not mean login succeeded.
+2. Enter a device name such as `My iPhone`; click **生成设备配置** (Generate device configuration).
+3. Transfer the resulting **complete device JSON** privately to that device and import it. Raw device tokens are returned only at creation. Click **清除凭据** (Clear credentials) when finished managing devices.
 
-To create another isolated cloud vault with its own device packages:
+| Item | Where it is used | Share between devices? |
+| --- | --- | --- |
+| Administrator token | Management webpage only | Do not put it in the plugin. |
+| Cloud vault ID | Selects the shared note collection | Same ID for devices that should share notes. |
+| Device configuration/token | One plugin installation | Generate a separate one for every device/vault installation. |
+| Local vault name | Local Obsidian folder | May differ; it does not choose the cloud vault. |
+
+For an isolated `work` vault, use a different ID. The optional CLI route is:
 
 ```sh
 npm run devices -- --vault work --platform mac --name "Work Mac"
 npm run devices -- --vault work --platform iphone --name "Work iPhone"
 ```
 
-A local vault is an Obsidian folder; a cloud vault ID is its server-side namespace; a device token identifies one installation. Giving two independent local vaults the same cloud ID merges their files. To keep a second vault isolated, create it with a different ID and import its newly generated configuration.
+Use the webpage for additional devices on the same platform. Revocation blocks future requests; it cannot erase notes already downloaded to a device.
 
-The CLI reserves one saved configuration per vault/platform. For more devices of the same platform, create distinct device tokens through the management webpage. Revoking a device stops future access; it cannot erase files already downloaded to that device.
+## Daily use and limits
 
-## Problems during setup or sync
+- Default interval: **60 seconds** while enabled. Mobile background sync is not guaranteed; open Obsidian to sync.
+- Commands provide Sync now, current-file history/restore and the cloud recycle bin. Merge conflict copies manually. Deletion propagates to other devices.
+- Hidden files/directories, Obsidian settings, plugins/themes and empty folders are excluded. Set up the plugin separately in each vault.
+- HTTPS in transit; **no end-to-end encryption**. Administrators of your Cloudflare account can access stored content. [Data handling](PRIVACY.md).
+- Single-file protocol limit: **256 MiB**; the plugin buffers an entire file. Phone memory, network and Cloudflare plan limits may impose lower practical limits. A 5 GB first sync has not been validated.
+- History has a **10 GiB logical quota per cloud vault**, including old versions. No automatic history expiration or unused-chunk collection. Keep independent backups: sync propagates deletion and is not a backup.
+- The official Scorecard rates the version it has detected. **Caution is an automated finding, not a manual-review queue.** A GitHub release or local lint result does not prove the live directory scan passed.
 
-See [Troubleshooting](docs/TROUBLESHOOTING.md) for missing commands, R2 activation, authorization callback errors, hidden files, connection failures, revoked tokens and phones not syncing. When requesting help, include the failing step and error text; remove tokens and private note contents.
-
-## Data and limitations
-
-The plugin uploads allowed vault-relative paths and file contents to **your configured server**, and stores a local device token and sync baseline in its Obsidian plugin settings. It makes no requests until you configure a service and verify or enable sync. It has no client analytics, ads, automatic code downloading, or self-updater. See [PRIVACY.md](PRIVACY.md).
-
-- HTTPS in transit; **no end-to-end encryption**. The Cloudflare account owner and backend administrator can access data.
-- Hidden files/directories, including the Obsidian config directory, are excluded. Settings/themes/plugins and empty folders are not synchronized.
-- Mobile background execution is limited by the operating system; open Obsidian to synchronize.
-- Single-file protocol limit: 256 MiB. The plugin buffers an entire file in memory. Mobile memory, Worker CPU/subrequest quotas, and network conditions can impose lower practical limits. A 5 GB first upload has not been validated.
-- Logical history quota: 10 GiB per cloud vault, including all revisions. No automatic history pruning or orphaned-object garbage collection.
-- Sync propagates deletions and is not a backup. File history is in the same Cloudflare account; export independent backups before migrating or deleting infrastructure.
-- Conflict copies preserve edits for manual merging. Renames propagate as a new file plus a tombstone for the old name.
-
-## Develop and update
+## Develop, contribute and operate
 
 ```sh
 npm ci
 npm run check
 npm run lint
 npm test
-npm run build
-npm run dev
-# After initial setup, redeploy only your own saved bindings:
-npm run deploy
+npm run audit:release
 ```
 
-Tests cover the sync engine, the packaged plugin, and real local Cloudflare workerd/D1/R2 behavior. Local tests do not prove physical device compatibility or production capacity. `npm run dev` uses local simulated bindings and a local development secret you provide through `.dev.vars`; see the self-hosting guide.
+`npm run build` creates plugin assets only. `npm run setup:cloudflare` deploys a backend and creates private device packages. `npm run deploy` updates **your existing saved backend bindings**; plugin updates and backend updates are separate. Preserve the current vault's own `data.json` when updating plugin files.
 
-Built release files contain no account IDs or device tokens. GitHub Release tag and root `manifest.json` version must match. See [release checklist](docs/RELEASING.md).
+The automated suite covers sync conflicts/deletion, packaged-plugin behavior, local Worker/D1/R2, settings compatibility and setup recovery. It does not replace testing your phone or production capacity.
 
-## License
+[Contributing](CONTRIBUTING.md) · [Installation](docs/INSTALL.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Self-hosting/updates](docs/SELF-HOSTING.md) · [Security reporting](SECURITY.md) · [Releasing](docs/RELEASING.md)
 
-MIT © 2026 Kai. See [LICENSE](LICENSE). Cloudflare and Obsidian are separate services with their own terms. Dependencies retain their own licenses.
+MIT © 2026 javakenn. See [LICENSE](LICENSE). Cloudflare and Obsidian are separate services with their own terms.

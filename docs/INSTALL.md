@@ -1,6 +1,6 @@
 # Create a vault, add the plugin and connect devices
 
-[中文完整步骤](README.zh-CN.md) · [Deploy your backend first](../README.md#2-create-your-backend-and-device-packages)
+[中文完整步骤](README.zh-CN.md) · [Deploy your backend first](../README.md#1-deploy-your-own-backend--once)
 
 The backend is deployed once. Install the plugin separately in each **local Obsidian vault** and give every installation a different device token. A GitHub account/repository used to download this project is not your cloud vault.
 
@@ -78,13 +78,13 @@ Do not deploy another backend on the phone. Use the **same service and cloud vau
 ### When Community installation is available
 
 1. In mobile Obsidian, create a new local vault; turn **Save in iCloud Drive** off.
-2. Under **Settings → Community plugins → Browse**, search **Vault Cloud Sync**. If it can be installed, install and enable it.
+2. Under **Settings → Community plugins → Browse**, search **Vault Cloud Sync**, install and enable it. If search cannot find it, open the [official plugin page](https://community.obsidian.md/plugins/ob-collector) in Safari and tap **Add to Obsidian**. Allow the app to open, then install and enable the plugin in its detail page. Alternatively open `obsidian://show-plugin?id=ob-collector` in Safari.
 3. Transfer `iphone.json` privately to the device. Open it as text, copy the complete JSON and import using **导入设备连接配置 → 导入**.
 4. Verify **连接**, enable **启用仓库双向同步**, run **同步** and wait for the computer's test note/image. Edit on the phone, sync, then sync the computer to confirm both directions.
 
-This route requires access to the Community directory and its downloads. If the plugin is not installable, do not assume the backend has failed.
+Direct-link installation on iPhone has been user-confirmed; full synchronization still needs verification on your own devices. This route requires access to the Community directory and its downloads. If the plugin is not installable, do not assume the backend has failed.
 
-### Manual route while review is pending
+### Manual route if direct installation is unavailable
 
 1. In iPhone Obsidian, create a temporary local vault with iCloud storage off, establishing **Files → On My iPhone → Obsidian**.
 2. Privately transfer `iphone-vault.zip` to the phone. Unzip it in Files, obtaining the complete **Cloud Notes** directory. Preserve its hidden `.obsidian` directory.

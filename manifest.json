@@ -4,7 +4,7 @@
   "version": "0.3.1",
   "minAppVersion": "1.8.0",
   "description": "Sync notes and attachments across devices using your own Cloudflare backend, with conflict copies and version recovery.",
-  "author": "Kai",
+  "author": "javakenn",
   "isDesktopOnly": false,
   "authorUrl": "https://github.com/javakenn"
 }

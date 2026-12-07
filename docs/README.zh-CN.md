@@ -1,37 +1,55 @@
-# Vault Cloud Sync：从创建仓库到电脑手机同步
+# Vault Cloud Sync：用自己的 Cloudflare 同步 Obsidian
 
-这是 Obsidian 插件与完整自部署后端。后端的 Worker、D1、私有 R2 都在**你自己的 Cloudflare 账号**中，笔记不会发给作者的服务。插件列表名称是 **Vault Cloud Sync**，设置页标题为「仓库云同步」，插件文件夹 ID 为 `ob-collector`。
+**电脑、iPhone/iPad 和安卓共享笔记，云端数据放在你自己的账号里。**
 
-社区目录已支持安装：[打开官方安装页](https://community.obsidian.md/plugins/ob-collector)。`Caution` 是自动扫描评级，不是人工审核排队。0.3.1 修复了旧版本的源码警告并增加发布来源证明；新版本最终评级以官方 Scorecard 为准。找不到市场入口时，可使用下面的手动方式。[英文首页](../README.md) · [隐私说明](../PRIVACY.md)
+[English](../README.md) · [官方插件安装页](https://community.obsidian.md/plugins/ob-collector) · [最新版本](https://github.com/javakenn/vault-cloud-sync/releases/latest)
+
+这是 MIT 开源的 Obsidian 插件和完整自部署后端。你只需在电脑部署一次 Cloudflare Worker、D1 和私有 R2，然后给各设备分别导入连接配置。无需作者托管的同步账号或作者提供的密钥。
+
+## 它的价值
+
+| 你的需求 | 项目提供的能力 |
+| --- | --- |
+| 自己掌握云端存储 | Worker、数据库和私有 R2 都在自己的 Cloudflare 账号中，没有共用的作者后端。 |
+| 保留普通笔记文件 | 同步 Markdown 与普通附件，其他收藏工具和插件保存到仓库的文件也能同步。 |
+| 多设备编辑 | 双向同步、并发编辑的冲突副本、文件历史与恢复。 |
+| 管理设备访问 | 每次安装使用独立令牌，设备丢失后可撤销后续访问。 |
+| 工作与生活分开 | 使用不同云端仓库 ID 隔离内容；同 ID 的设备共享笔记。 |
+| 检查、修改或自行维护 | 插件、后端、部署向导和自动化测试一起开源。 |
+
+适合愿意运行一次初始化命令、维护自己云端资源的用户。代码免费，Cloudflare 可能按用量收费；本项目与官方 Obsidian Sync 是不同服务。当前没有端到端加密，不保证手机持续后台同步，也不能代替独立备份。
+
+```text
+电脑本地仓库 ─┐                   你自己的 Cloudflare 账号
+              ├── HTTPS ── Worker ── D1（设备与版本元数据）
+iPhone 仓库 ──┤                   └─ 私有 R2（文件内容块）
+安卓仓库 ─────┘
+```
+
+每个设备保留普通的本地 Obsidian 仓库。笔记同步不依赖 Git；GitHub 仓库只是下载代码的地方。网页剪藏、微信收藏等由你选择的工具负责，本项目同步它们保存下来的文件。
 
 ## 先分清四件事
 
-| 名称 | 是什么 | 是否每台设备都要做 |
+| 名称 | 是什么 | 每台设备要做吗 |
 | --- | --- | --- |
-| Cloudflare 项目 | 保存云端文件和版本的后端服务 | 只部署一次，后续设备共用 |
-| 本地笔记仓库 | Obsidian 打开的文件夹 | 电脑和手机各有一份本地副本 |
-| 插件 | 安装在本地仓库中的三个文件 | 每个本地仓库分别安装、启用 |
-| 设备配置 | 包含服务地址、设备令牌、云端仓库 ID 的 JSON | 每个安装独立一份，不能共用令牌 |
+| Cloudflare 项目 | 云端后端及存储资源 | 只部署一次。 |
+| 本地笔记仓库 | Obsidian 打开的文件夹 | 各设备各有一份。 |
+| 插件 | 安装在本地仓库中的程序 | 每个仓库单独安装、启用。 |
+| 设备配置 | 服务地址、设备令牌等连接信息 | 每次安装独立一份，不能复用其他设备身份。 |
 
-建议按顺序完成：**部署后端 → 电脑建测试仓库并添加插件 → 电脑首次上传 → 手机安装并下载 → 双向验证 → 再接入真实笔记**。
+推荐顺序：**部署自己的后端 → 电脑先同步测试笔记 → 手机下载并回传测试 → 接入已备份的真实仓库。**
 
 ## 1. 准备电脑和 Cloudflare
 
-1. 在电脑安装 [Obsidian](https://obsidian.md/download)、[Node.js 22 或更新版本](https://nodejs.org/en/download) 和 [Git](https://git-scm.com/downloads)。Mac 使用「终端」，Windows 使用 PowerShell。手机不需要装 Node.js 或 Git。
-2. 在终端依次运行以下命令，确认都显示版本号：
+1. 安装 [Obsidian](https://obsidian.md/download)、[Node.js 22+](https://nodejs.org/en/download) 和 [Git](https://git-scm.com/downloads)。在终端/PowerShell 运行 `node --version`、`npm --version`、`git --version`，确认都可用。
+2. 登录自己的 [Cloudflare 控制台](https://dash.cloudflare.com/)，进入 **R2 Object Storage** 完成首次开通。可能需要填写付款方式并接受 Cloudflare 计费条款。向导不会购买付费 Workers 套餐或域名。
+3. 给真实笔记保留备份。准备同步的工作副本应在非 iCloud、OneDrive、Dropbox 等管理的本地目录。Mac 可使用用户主目录下的 `Vaults`；Documents/Desktop 可能已在 iCloud 中，不能只凭目录名判断。
 
-   ```sh
-   node --version
-   npm --version
-   git --version
-   ```
-
-3. 登录自己的 [Cloudflare 控制台](https://dash.cloudflare.com/)，进入 **R2 Object Storage** 完成首次开通。可能需要填写付款方式并确认计费条款；费用按你自己的使用量和套餐计算。向导不购买付费 Workers 套餐或域名。
-4. 给已有笔记保留独立备份。将准备同步的工作副本放在未被 iCloud、OneDrive 等管理的本地目录；Mac 的 Documents/Desktop 也可能已启用 iCloud，不能只凭名字判断。可以在用户主目录建立本地 `Vaults` 文件夹。
+手机不需要安装 Node.js、Git 或重新部署后端。
 
 ## 2. 一次部署：创建自己的云端服务
 
-在电脑终端依次运行：
+在电脑终端运行：
 
 ```sh
 git clone https://github.com/javakenn/vault-cloud-sync.git
@@ -40,61 +58,41 @@ npm ci
 npm run setup:cloudflare
 ```
 
-接着按提示操作：
+完成浏览器中的 Cloudflare 授权，选择自己的账号，输入新项目名称，例如 `my-vault-sync`。名称是 3–48 位小写字母、数字或连字符，以字母开头。它是服务器资源名，不是本地仓库名。
 
-1. 如果浏览器打开 Cloudflare 授权页，登录并允许授权，再回终端。若多个账号可用，选择自己的目标账号。
-2. 在 **New project name** 输入新项目名，例如 `my-vault-sync`。名称必须是 3–48 位小写字母、数字或连字符，并以字母开头；直接回车使用默认值 `vault-cloud-sync`。这是服务器资源名，不是 Obsidian 本地仓库名。
-3. 等待向导完成数据库和存储创建、Worker 部署、密钥设置、健康检查及设备生成。无需手动填写 D1 UUID 或使用作者账号 ID。此时还不会上传你的原笔记。
-4. 成功后终端会显示你的服务网址及 Mac、iPhone、安卓配置包路径。服务网址类似下面的示例，**实际请使用终端输出值**：
+等待向导完成 Worker、D1、私有 R2、数据库迁移及设备配置生成。成功后会显示**你的实际服务网址**和文件路径。示例 `https://my-vault-sync.your-account.workers.dev` 只是格式占位，不能直接拿来连接。此时还没有上传笔记。
 
-   ```text
-   https://my-vault-sync.your-account.workers.dev
-   ```
-
-5. 保留项目文件夹。以后更新或管理仍在同一个文件夹操作。网络失败或 R2 未开通时，处理后重新运行 `npm run setup:cloudflare`；不要为了重试随意删除 `.data` 或已有数据库。部分创建冲突见[维护说明](SELF-HOSTING.md#retry-and-recovery)。
-
-### 生成的配置在哪里
-
-下面路径都相对于刚下载的 **vault-cloud-sync 项目文件夹**，不在你的 Obsidian 仓库中。Mac Finder 按 `Command+Shift+.` 显示隐藏文件；Windows 资源管理器开启「查看 → 显示 → 隐藏的项目」。
+默认云端仓库 ID 为 `notes`。以下路径均相对于刚克隆的项目目录：
 
 | 文件 | 用途 |
 | --- | --- |
-| `.data/devices/notes/mac-vault.zip` | 电脑新建测试仓库，已含插件和连接配置 |
-| `.data/devices/notes/mac.json` | 给已有电脑仓库导入连接 |
-| `.data/devices/notes/iphone-vault.zip`、`iphone.json` | 只发给 iPhone |
-| `.data/devices/notes/android-vault.zip`、`android.json` | 只发给安卓 |
-| `.data/admin-secret.json` | 管理网页使用，只复制其中 `ADMIN_TOKEN` 的值，不填进插件 |
-| `.data/setup-state.json` | 初始化进度与实际服务地址 |
-| `wrangler.local.jsonc` | 自己的 Cloudflare 绑定，后续部署使用 |
+| `.data/admin-secret.json` | 管理网页登录，只使用 `ADMIN_TOKEN` 的值。 |
+| `.data/devices/notes/mac.json` | 第一台电脑的设备连接配置。 |
+| `.data/devices/notes/iphone.json`、`android.json` | 对应手机的独立配置。 |
+| `.data/devices/notes/mac-vault.zip` | 可选：含插件和连接配置的新电脑仓库。 |
+| `.data/setup-state.json` | 初始化进度与实际服务网址。 |
+| `wrangler.local.jsonc` | 自己的资源绑定，后续更新后端使用。 |
 
-设备 JSON 和设备 ZIP 都包含访问令牌，只在自己的设备间私密传送，不要放到公开仓库、Issue 或 Release。`.data` 应私密备份。
+`.data` 是隐藏目录；Mac Finder 按 `Command+Shift+.` 可显示隐藏文件。请保留项目目录并私密备份 `.data`。**设备 JSON、设备 ZIP 和本地绑定文件不能上传到公开仓库、Issue 或 Release。**
+
+遇到授权或网络失败，处理后从同一项目目录重试，不要随意删除初始化状态或数据库。详见[自部署与恢复](SELF-HOSTING.md)。
 
 ## 3. 电脑：创建本地仓库并添加插件
 
-### 方式 A：先用新的测试仓库
+1. 先备份。创建一个空的本地测试仓库，或打开已有仓库的本地工作副本。若原仓库在 iCloud 中，先关闭各端 Obsidian，复制**整份目录（含隐藏配置）**到本地，保留原件，然后打开本地副本。
+2. 进入 **设置 → 第三方插件**，关闭受限模式，浏览并安装 **Vault Cloud Sync**，再启用。插件按仓库安装，另一个仓库装过不代表当前仓库已有。
+3. 搜不到时，打开[官方插件页](https://community.obsidian.md/plugins/ob-collector)，点击 **Add to Obsidian**；也可打开 `obsidian://show-plugin?id=ob-collector` 直接进入插件详情。
+4. 用文本编辑器打开 `mac.json`，复制**完整 JSON**，粘贴到插件设置 **导入设备连接配置**，点击 **导入**。
+5. 导入后服务地址和设备令牌会自动填好。检查设备名、云端仓库 ID，点击 **保存并验证连接 → 连接**。这里不填写管理员令牌。
+6. 开启 **启用仓库双向同步**，点击 **立即同步 → 同步**，等待状态变成 **已同步**。
+7. 用一篇测试笔记和小图片验证后，再接入真实笔记。第一次会合并本地与云端内容，同路径不同内容可能生成冲突副本。
 
-1. 找到 `mac-vault.zip` 并解压，得到 **Cloud Notes** 文件夹。将整个文件夹放入不参与其他云盘同步的本地位置，保留其中隐藏的 `.obsidian`。
-2. 打开 Obsidian 仓库切换界面，选 **打开文件夹作为仓库 / Open folder as vault**，选择 **Cloud Notes 本身**，不要选 ZIP 或上一级文件夹。这就把该文件夹添加为了本地笔记仓库。
-3. 如提示，信任你自己生成的仓库并启用第三方插件。在 **设置 → 第三方插件** 中开启 **Vault Cloud Sync**。
-4. 进入插件设置「仓库云同步」。预装包已经填好本设备的连接，在 **保存并验证连接** 一行点击 **连接**。应看到「连接成功」和设备名、云端仓库 ID。
-5. 开启 **启用仓库双向同步**，在 **立即同步** 一行点击 **同步**。状态应为「仓库云同步 · 已同步」。默认自动同步原本关闭，开启后每 60 秒检查一次。
-6. 新建 `同步测试.md`，写几行文字并加一张小图片，再同步一次。等待完成后再接手机。
+### 无法使用市场时的安装方式
 
-### 方式 B：把插件添加到已有仓库
-
-先备份；若旧仓库在 iCloud 等同步目录中，先关闭各端 Obsidian，复制整份仓库到非同步本地目录，保留原件备份，之后打开本地副本。
-
-**① 下载插件的三个文件**
-
-从同一 [0.3.1 Release](https://github.com/javakenn/vault-cloud-sync/releases/tag/0.3.1) 下载附件 `main.js`、`manifest.json`、`styles.css`。不要把页面上的 **Source code ZIP** 当成安装包；它是源码。也不要把含凭据的完整 `mac-vault.zip` 覆盖解压到真实仓库。
-
-**② 创建插件文件夹并放入文件**
-
-关闭这个仓库，在文件管理器中建立以下目录：
+从同一 [Release](https://github.com/javakenn/vault-cloud-sync/releases/latest) 下载 **`main.js`、`manifest.json`、`styles.css`** 三个附件，放入：
 
 ```text
-你的原笔记仓库/
-├── 原来的笔记和附件
+你的本地笔记仓库/
 └── .obsidian/
     └── plugins/
         └── ob-collector/
@@ -103,108 +101,103 @@ npm run setup:cloudflare
             └── styles.css
 ```
 
-只添加缺失的文件夹和这三个文件，不覆盖其他插件和整个 `.obsidian`。不要多套一层 `ob-collector/ob-collector/`。如果修改过 Obsidian 配置目录名，使用自己的配置目录代替 `.obsidian`。
+重开仓库，在第三方插件里启用。不要多套一层目录，也不要复制其他仓库的 `data.json`。**Source code ZIP 是源码，不是插件安装包。**
 
-插件按**仓库**独立安装：其他仓库装过，这个仓库仍需安装。可以从另一仓库复制这三个程序文件，但**不要复制 `data.json`**，它带有另一仓库的设备身份和同步基线。同一个仓库后续更新插件时则应保留它自己原有的 `data.json`。
+可选的新仓库方式：解压向导生成的 `mac-vault.zip`，在 Obsidian 选择“打开文件夹作为仓库”，打开其中的 `Cloud Notes` 本身。它已含插件和设备配置，但不是你的原笔记副本；不能直接覆盖解压到真实仓库。详见[安装指南](INSTALL.md)。
 
-**③ 启用、导入并首次同步**
+## 4. iPhone：安装并连接同一个云端仓库
 
-1. 重新打开这个仓库，进入 **设置 → 第三方插件**，启用 **Vault Cloud Sync**。看不到时先检查文件层级、文件后缀并重启 Obsidian。
-2. 用文本编辑器打开项目里的 `mac.json`，复制完整 JSON（包括大括号）。
-3. 在插件设置 **导入设备连接配置** 中粘贴，点击 **导入**。应显示「已绑定」和设备名、云端仓库 ID。
-4. 在 **保存并验证连接** 点击 **连接**，确认连接成功。这里不要使用管理员密钥。
-5. 开启 **启用仓库双向同步**，点击 **立即同步 → 同步**，等待首次上传完成。
+1. 在 iPhone/iPad 的 Obsidian 中创建**本地空仓库**，关闭 **存储到 iCloud**。
+2. 在 **设置 → 第三方插件** 关闭受限模式，搜索 **Vault Cloud Sync**，安装、启用。
+3. **搜不到时**：在 Safari 打开[官方插件页](https://community.obsidian.md/plugins/ob-collector)，点击 **Add to Obsidian**，允许跳转，在 Obsidian 插件详情中安装并启用。也可在地址栏打开：
 
-首次同步会合并本地与云端内容，不是单向覆盖。相同路径、不同内容可能产生冲突副本。两个不想合并的独立仓库应先创建不同云端仓库 ID，见第 6 节。
+   ```text
+   obsidian://show-plugin?id=ob-collector
+   ```
 
-## 4. iPhone：添加插件并连接同一个云端仓库
+4. 私密传送本手机的 `iphone.json`，复制完整 JSON 到 **导入设备连接配置 → 导入**。也可按第 6 节为手机新建设备身份。
+5. 确认与电脑使用**同一个服务和云端仓库 ID**，开启双向同步并点击立即同步。**每台设备的令牌要不同**，不复制 Mac 的配置。
+6. 首次下载保持 Obsidian 在前台，确认电脑的测试笔记和图片出现。手机修改一行后，两端分别同步，检查修改传回电脑。
 
-手机不再部署后端，使用电脑同一服务网址和云端仓库 ID，但使用 **iphone** 配置，不能复制 Mac 的设备令牌。
+iPhone 的直达链接安装方式已有用户确认成功；这不代表所有系统、Obsidian 版本和网络均已测试。请在自己的设备验证完整同步。
 
-### 市场安装可用时
+iOS「文件」不能通用地修改 `.obsidian`，不建议靠它手工塞入三个插件文件。如果官方入口也打不开，见[替代安装路线与限制](INSTALL.md#iphone-and-ipad)，不要覆盖已有真实仓库。
 
-1. 在手机 Obsidian 创建本地新仓库，关闭 **存储在 iCloud / Save in iCloud Drive**。
-2. 进入 **设置 → 第三方插件 → 浏览**，搜索 **Vault Cloud Sync**。确认能安装后安装并启用；搜不到或网络无法下载时使用下面手动路线。
-3. 私密发送 `iphone.json` 到手机，作为文本打开，复制完整 JSON，在插件中通过 **导入设备连接配置 → 导入** 添加。
-4. 验证连接、开启双向同步、立即同步。保持 Obsidian 打开，等待电脑的测试笔记和图片出现。
+## 5. 安卓：安装并首次下载
 
-### 无法使用市场时的手动路线
+在本地创建/打开一个仓库，从第三方插件市场或官方直达链接安装 **Vault Cloud Sync**，导入本手机独立的 `android.json`。检查相同服务与云端仓库 ID，开启同步，保持 App 打开并确认电脑的测试笔记到达。
 
-1. 先在 iPhone Obsidian 创建临时本地仓库，关闭 iCloud 存储，让「文件 → 我的 iPhone → Obsidian」目录出现。
-2. 用 AirDrop 或其他私密传输将 `iphone-vault.zip` 发到手机，在「文件」解压，得到完整 **Cloud Notes**，保留其隐藏 `.obsidian`。
-3. 完全关闭 Obsidian，把**整个新文件夹**放入「我的 iPhone → Obsidian」中，不覆盖任何已有仓库或同名文件夹。
-4. 重开 Obsidian，若识别到该仓库，选择它，启用插件，验证预填的连接，开启同步。
+无法通过目录下载时，可私密传送并解压 `android-vault.zip`，保留隐藏 `.obsidian`，在 Obsidian 中选择“打开文件夹作为仓库”，选解压后的 `Cloud Notes` 本身。详见[安装指南](INSTALL.md#android)。实体安卓安装仍需在你的设备验证。
 
-**iOS 限制必须说明**：系统「文件」不能通用地操作 `.obsidian`，复制文件夹后的仓库识别也可能不同；此版本的实体 iPhone 安装尚未实测。未识别时请停止，不要覆盖真实笔记。可以用电脑在一次性 iCloud 空仓库中先安装插件、保持本插件同步关闭，再按 Obsidian 官方流程将整份仓库移到「我的 iPhone / 设备 → Obsidian」，确认已离开 iCloud 后才启用同步。这是安装中转，不是长期让两套同步同时运行。参考[配置目录](https://obsidian.md/help/configuration-folder)和[转为本地仓库](https://obsidian.md/help/sync/switch)。
+## 6. 管理网页：添加设备或独立云端仓库
 
-## 5. 安卓：添加插件并首次下载
+在浏览器打开**自己部署出来的服务网址**：
 
-1. 将 `android-vault.zip` 私密传到手机，在本地 Documents 中解压为 **Cloud Notes**。
-2. 文件管理器开启「显示隐藏文件」，确认 `.obsidian/plugins/ob-collector/` 及插件文件保留。
-3. Obsidian 选择 **打开文件夹作为仓库**，选择 **Cloud Notes 本身**并授予目录权限，不选择 ZIP 或上级目录。
-4. 在第三方插件中启用 **Vault Cloud Sync**，验证预填连接，开启双向同步，点击立即同步。
-5. 保持 App 打开，确认电脑测试笔记和图片到达。手机修改一行后先同步手机，再同步电脑，验证修改也能传回。
+1. 打开项目里的 `.data/admin-secret.json`，只复制 `ADMIN_TOKEN` 的**值**，不带字段名、大括号或引号。
+2. 粘贴到网页 **管理员令牌**。云端仓库 ID 填 `notes`，或已经在用的 ID，点击 **连接管理**。“云端服务正常”只表示在线，不表示管理员登录成功。
+3. 在 **新设备名称** 填“我的 iPhone”等名称，点击 **生成设备配置**。
+4. 复制生成的**完整设备 JSON**，私密传给该设备并导入插件。原始令牌只在生成时返回，请妥善保存。
+5. 使用完管理页点击 **清除凭据**。设备丢失时可撤销访问；撤销不会抹掉已下载的笔记。
 
-若通过已获批的市场安装，则在手机本地仓库安装插件后导入完整 `android.json`。实体安卓首次安装仍需你自己验证。
+| 内容 | 在哪里使用 | 是否各设备相同 |
+| --- | --- | --- |
+| 管理员令牌 | 只登录管理网页 | 不填进插件。 |
+| 云端仓库 ID | 选择共享哪一组笔记 | 想共享内容就使用同一个 ID。 |
+| 设备配置/令牌 | 一次插件安装的访问身份 | 各设备、各仓库独立生成。 |
+| 本地仓库名称 | Obsidian 的本地文件夹名 | 可以不同，不决定云端身份。 |
 
-## 6. 创建其他云端仓库或添加更多设备
-
-### 新建独立云端仓库
-
-初始配置的云端 ID 是 `notes`。同 ID 的设备共享并合并内容；不能拿同一套 `notes` 配置去连接两个本想独立的本地仓库。
-
-例如另建一个独立的 `work` 云端仓库及电脑、手机配置，在原项目文件夹运行：
+想把工作与生活分开，使用不同的云端 ID，例如另建 `work`。也可以在原项目目录运行：
 
 ```sh
-npm run devices -- --vault work --platform mac --name "工作电脑"
-npm run devices -- --vault work --platform iphone --name "工作手机"
+npm run devices -- --vault work --platform mac --name "Work Mac"
+npm run devices -- --vault work --platform iphone --name "Work iPhone"
 ```
 
-生成文件位于 `.data/devices/work/`。在对应本地仓库安装插件并导入新配置即可。第一个设备建立访问身份，首次文件提交建立云端版本记录，不需要手动改数据库。
+CLI 每个仓库/平台保留一份配置，同平台添加更多设备请使用管理网页。不要把同一份设备 JSON 发给多台设备。
 
-### 管理网页添加设备
-
-1. 浏览器打开初始化向导输出的**实际服务网址**。
-2. 打开 `.data/admin-secret.json`，只复制 `ADMIN_TOKEN` 后面的**值**，不带引号、大括号或字段名。
-3. 将值粘贴到网页 **管理员令牌**，填写 **云端仓库 ID**（如 `notes` 或 `work`），点击 **连接管理**。
-4. 在 **新设备名称** 填入例如「第二台 Mac」，点击 **生成设备配置**。
-5. 将生成的**完整设备 JSON**复制或私密传到对应设备，导入插件。这份原始令牌只在创建时返回，请妥善保存。
-6. 用完管理页点击 **清除凭据**。设备丢失时可在列表点击 **撤销**；它只阻止后续云端访问，不会抹掉已下载的本地文件。
-
-CLI 每个云端仓库/平台保留一套配置；同平台要添加更多设备时用管理网页生成新令牌，不要把同一份 JSON 发给多台设备。
-
-## 7. 从源码创建插件安装包
-
-面向想自己构建的用户：在下载的项目目录运行：
+## 7. 从源码构建与更新
 
 ```sh
 npm ci
-npm run build
+npm run check
+npm run lint
+npm test
+npm run audit:release
 ```
 
-构建后得到根目录 `main.js`、`manifest.json`、`styles.css`，以及 `dist/ob-collector/` 和 `dist/ob-collector-0.3.1.zip`。将 `dist/ob-collector/` 的内容放到本地仓库配置目录的 `plugins/ob-collector/`，再按第 3 节启用和导入配置。
+- `npm run build` 只生成插件程序：根目录的三个安装文件、`dist/ob-collector/` 和版本化插件 ZIP。
+- `npm run setup:cloudflare` 会额外部署后端、创建 `.data` 中含凭据的设备包。公开程序包与私密设备包不是一回事。
+- 插件更新可用市场检查更新，或替换同仓库的三个程序文件，**保留它自己的 `data.json`**。
+- 后端更新是另一件事，在已初始化的原项目中运行 `npm run deploy`，使用自己的 `wrangler.local.jsonc`。不要重新创建数据库或更换令牌来更新插件。
 
-`npm run build` **只生成插件程序**；`npm run setup:cloudflare` 才会额外部署后端并生成 `.data` 中含凭据的设备仓库包。公开插件包可以分享，私密设备包不能公开。
+欢迎贡献代码、文档和可脱敏复现的问题，详见[贡献指南](../CONTRIBUTING.md)。
 
 ## 8. 常见问题
 
-- **命令找不到或 npm 报没有 package.json**：先确认 Node/Git 安装完成并重新打开终端，进入克隆的 `vault-cloud-sync` 文件夹再运行 npm 命令。
-- **localhost 授权回调拒绝连接**：Wrangler 的登录等待可能超时。运行 `npx wrangler login`，及时完成新打开页面的授权，再运行初始化；刷新旧回调页面不会恢复监听。
-- **R2 未开通或 10042**：先到自己的 Cloudflare 控制台开通 R2，再在同一目录重试向导。
-- **找不到配置/插件目录**：`.data` 在项目目录，`.obsidian` 在笔记仓库，二者不同；先显示隐藏文件。iPhone 的隐藏目录限制见第 4 节。
-- **插件未出现**：检查是不是放成了双层 `ob-collector`，是否缺少三个文件或被加上 `.txt`，以及是否启用了第三方插件。
-- **连接失败**：确认使用实际服务地址和同一部署生成的设备 JSON；不要使用 README 示例地址、管理员 JSON 或另一服务的令牌。
-- **之前能用，现在 401**：令牌可能已撤销。通过管理网页创建新设备并导入，向导不会自动替换已失效的旧令牌。
-- **手机不同步**：保持 Obsidian 打开，确认已开启「启用仓库双向同步」，运行立即同步，等待首台设备完成上传。系统后台挂起不保证同步。
-- **两个仓库内容混在一起**：立即暂停误连接的同步并备份，检查云端 ID 是否相同。先创建独立 ID 和配置，不要直接删云端文件来拆分，因为删除也会传播。
-- **文件太大或云端域名不可达**：先用小笔记和图片确认连接，再查看[容量与网络说明](SELF-HOSTING.md#capacity-and-availability)。需要在自己的网络和设备上验证，协议上限不是免费套餐和所有手机的处理保证。
+| 问题 | 操作 |
+| --- | --- |
+| 找不到 node/npm/git 或 package.json | 安装 Node 22+ 和 Git，重开终端，进入克隆的项目目录再运行命令。 |
+| R2 未开通或 10042 | 在自己的 Cloudflare 控制台完成 R2 首次开通，再从同一目录重试。 |
+| localhost 授权回调拒绝连接 | 运行 `npx wrangler login`，及时完成新页面授权；刷新旧回调不会恢复监听。 |
+| 搜不到插件 | 用 Safari/浏览器打开官方插件页 → Add to Obsidian，或使用本页第 4 节的直达 URI。 |
+| 不知道管理员令牌在哪 | 新部署在 `.data/admin-secret.json`，仅用于管理网页；不要贴进插件。 |
+| 不知道插件里填什么 | 通过管理网页生成本设备 JSON，整段导入，服务地址和设备令牌自动填写。 |
+| 已连接但不同步 | 打开同步开关，点立即同步，手机保持 App 前台，等待首台电脑上传完成。 |
+| 内容混到另一个仓库 | 先暂停并备份，检查是否误用了相同云端 ID；不能靠删除云端笔记来分离。 |
+| Caution 一直不变 | 它是自动扫描评级，不是人工审核排队；查看官方页面当前检测版本和具体 Scorecard。 |
+| 太大的文件或网络不可达 | 先用小笔记测试；检查设备网络能否访问自己的服务，参考[容量与网络限制](SELF-HOSTING.md#capacity-and-availability)。 |
 
-更多见[排错表](TROUBLESHOOTING.md)。提问时提供系统、Obsidian/插件版本、失败步骤和错误文字，先遮住所有令牌、私密配置和笔记内容。
+更多见[排错表](TROUBLESHOOTING.md)。提问前遮住令牌、设备 JSON、私密服务地址和笔记内容。
 
-## 日常使用与边界
+## 日常使用、费用与边界
 
-开启后默认每 60 秒同步，也可运行命令「立即同步」「查看当前笔记历史 / 恢复」「查看云端回收站」。冲突副本需要自行合并；删除会传到其他设备，不能用同步代替独立备份。
+- 默认每 **60 秒**检查同步，也可立即同步。手机被系统挂起后不保证后台运行。
+- 命令提供“立即同步”“查看当前笔记历史 / 恢复”“查看云端回收站”；冲突副本需手工合并，删除会传播。
+- 不同步隐藏目录、Obsidian 设置、其他插件/主题和空文件夹，每个本地仓库单独安装配置。
+- HTTPS 传输，**没有端到端加密**，后端管理员可读取内容。见[隐私说明](PRIVACY.zh-CN.md)。
+- 单文件协议上限 **256 MiB**，插件在内存中处理整份文件；手机内存、网络和 Cloudflare 套餐可能有更低实际限制，未验证 5 GB 首次全量同步。
+- 每个云端仓库的历史逻辑配额 **10 GiB**，包含旧版本。没有自动历史清理和未引用内容块回收。
+- Cloudflare 账单按自己的套餐和使用量计算，不承诺永久免费。**同步不是备份**，请保留独立备份。
+- GitHub Release、本地测试通过与官方目录扫描通过是不同证据；以官方页面实际检测的版本和结果为准。
 
-隐藏目录、主题和插件设置不参与同步；每个仓库独立安装、配置。传输使用 HTTPS，没有端到端加密，后端管理员可以访问内容。历史逻辑配额 10 GiB（包含旧版本），没有自动清理；单文件协议上限 256 MiB，但手机内存或 Cloudflare 套餐可能更低。尚未进行 5 GB 首次全量传输验证。
-
-项目 MIT 开源；代码免费，Cloudflare 账单由你自己的账号和用量决定。[隐私说明](../PRIVACY.md) · [维护、更新和备份](SELF-HOSTING.md)
+MIT © 2026 javakenn。见 [LICENSE](../LICENSE)。[隐私说明](PRIVACY.zh-CN.md) · [维护和备份](SELF-HOSTING.md) · [安全问题报告](../SECURITY.md)

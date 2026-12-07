@@ -18,7 +18,8 @@
     "devices": "node scripts/devices.mjs",
     "deploy": "npm run build && wrangler deploy --config wrangler.local.jsonc",
     "dev": "npm run build && wrangler dev",
-    "audit:release": "node scripts/audit-release.mjs"
+    "audit:release": "node scripts/audit-release.mjs",
+    "audit:privacy": "node scripts/audit-privacy.mjs"
   },
   "dependencies": {
     "zod": "4.6.7"

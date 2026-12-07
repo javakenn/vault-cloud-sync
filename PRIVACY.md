@@ -1,5 +1,7 @@
 # Privacy and data handling
 
+[中文隐私说明](docs/PRIVACY.zh-CN.md)
+
 Vault Cloud Sync is self-hosted. The author does not operate a shared service for users of this repository and does not receive your notes or credentials by default.
 
 ## Data sent by the plugin

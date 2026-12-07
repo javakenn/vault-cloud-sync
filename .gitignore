@@ -1,3 +1,4 @@
+node_modules
 node_modules/
 .data/
 .wrangler/
@@ -10,3 +11,9 @@ wrangler.local.jsonc
 !.env.example
 .dev.vars*
 *.log
+
+# Local vaults, backups and credentials never belong in the source repository.
+.obsidian/
+backups/
+*.pem
+*.key

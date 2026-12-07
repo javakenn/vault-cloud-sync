@@ -12,7 +12,7 @@ Description: Sync notes and attachments across devices using your own Cloudflare
 
 License: MIT
 
-Author: Kai
+Author: javakenn
 
 No author-hosted account or service subscription is needed. Users deploy their own Worker, D1 database and private R2 bucket through the included setup wizard. Cloudflare fees are separate and paid by users to Cloudflare. README and PRIVACY.md disclose all network use and storage. The plugin does not include client telemetry or downloaded executable code. It uses Web Crypto and Obsidian requestUrl for mobile-compatible APIs, but physical mobile installation remains to be confirmed before making verified-device claims.
 
