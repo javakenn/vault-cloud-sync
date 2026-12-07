@@ -1,11 +1,8 @@
-import { readFile } from "node:fs/promises";
-import { randomUUID, timingSafeEqual, createHash } from "node:crypto";
 import { z } from "zod";
 import {
   CHUNK_SIZE,
   MAX_FILE_SIZE,
   validPath,
-  type Mutation,
 } from "../../packages/core/protocol.js";
 import { type SyncStore, type Device, Conflict, Limit } from "./model.js";
 import type { Blobs } from "./blobs.js";
@@ -20,12 +17,34 @@ const mutation = z.object({
   chunks: z.array(hash).max(256),
   size: z.number().int().min(0).max(MAX_FILE_SIZE),
 });
-const secure = (a: string | undefined, b: string | undefined) =>
-  !!a &&
-  !!b &&
-  a.length >= 24 &&
-  Buffer.byteLength(a) === Buffer.byteLength(b) &&
-  timingSafeEqual(Buffer.from(a), Buffer.from(b));
+// Native HMAC verification avoids comparing secret strings in JavaScript.
+async function secure(a: string | undefined, b: string | undefined) {
+  if (!a || !b || a.length < 24) return false;
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(a),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"],
+  );
+  const message = encoder.encode("vault-cloud-sync-token-check");
+  const signature = await crypto.subtle.sign("HMAC", key, message);
+  const candidate = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(b),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["verify"],
+  );
+  return crypto.subtle.verify("HMAC", candidate, signature, message);
+}
+// Workers' native incremental digest does not buffer the whole attachment.
+declare const crypto: Crypto & {
+  DigestStream: new (
+    algorithm: string,
+  ) => WritableStream<Uint8Array> & { digest: Promise<ArrayBuffer> };
+};
 export interface Config {
   adminToken: string;
   deviceToken?: string;
@@ -46,13 +65,30 @@ export function createApp(store: SyncStore, blobs: Blobs, c: Config) {
   async function body(req: Request, limit = 2 * 1024 * 1024) {
     let n = 0;
     const parts: Uint8Array[] = [];
-    if (req.body)
-      for await (const p of req.body as any) {
-        n += p.length;
-        if (n > limit) throw new Limit("请求过大");
-        parts.push(p);
+    if (req.body) {
+      const reader = req.body.getReader();
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          n += value.length;
+          if (n > limit) {
+            await reader.cancel();
+            throw new Limit("请求过大");
+          }
+          parts.push(value);
+        }
+      } finally {
+        reader.releaseLock();
       }
-    return Buffer.concat(parts);
+    }
+    const data = new Uint8Array(n);
+    let offset = 0;
+    for (const part of parts) {
+      data.set(part, offset);
+      offset += part.length;
+    }
+    return data;
   }
   return async function app(req: Request): Promise<Response> {
     try {
@@ -80,27 +116,14 @@ export function createApp(store: SyncStore, blobs: Blobs, c: Config) {
       if (p === "/plugin.zip" && req.method === "GET") {
         if (c.assets)
           return c.assets.fetch(
-            new Request(new URL("/ob-collector-0.3.0.zip", req.url), req),
+            new Request(new URL("/ob-collector-0.3.1.zip", req.url), req),
           );
-        return new Response(
-          new Uint8Array(
-            await readFile(
-              new URL("../../public/ob-collector-0.3.0.zip", import.meta.url),
-            ),
-          ),
-          {
-            headers: {
-              "content-type": "application/zip",
-              "content-disposition":
-                "attachment; filename=ob-collector-0.3.0.zip",
-            },
-          },
-        );
+        return json({ error: "插件安装包未配置" }, 404);
       }
       if (p === "/health")
         return json({
           ok: true,
-          version: "0.3.0",
+          version: "0.3.1",
           mode: "vault-sync",
           readOnly: !!c.readOnly,
           provider: c.provider || "legacy",
@@ -119,7 +142,7 @@ export function createApp(store: SyncStore, blobs: Blobs, c: Config) {
       )
         return json({ error: "收藏入口已停用，此服务仅用于仓库同步" }, 410);
       if (p.startsWith("/admin/")) {
-        if (!secure(c.adminToken, bearer))
+        if (!(await secure(c.adminToken, bearer)))
           return json({ error: "管理员凭据无效" }, 401);
         if (p === "/admin/devices" && req.method === "POST") {
           const d = z
@@ -127,13 +150,13 @@ export function createApp(store: SyncStore, blobs: Blobs, c: Config) {
               name: z.string().min(1).max(80),
               vault: id.default(c.vault),
             })
-            .parse(JSON.parse((await body(req)).toString()));
-          const token = randomUUID() + randomUUID();
+            .parse(JSON.parse(new TextDecoder().decode(await body(req))));
+          const token = crypto.randomUUID() + crypto.randomUUID();
           const device: Device = {
-            id: randomUUID(),
+            id: crypto.randomUUID(),
             vault: d.vault,
             name: d.name,
-            tokenHash: sha(token),
+            tokenHash: await sha(token),
             revoked: false,
           };
           await store.addDevice(device);
@@ -142,7 +165,7 @@ export function createApp(store: SyncStore, blobs: Blobs, c: Config) {
         if (p === "/admin/revoke" && req.method === "POST") {
           const d = z
             .object({ id: z.string(), vault: id.default(c.vault) })
-            .parse(JSON.parse((await body(req)).toString()));
+            .parse(JSON.parse(new TextDecoder().decode(await body(req))));
           await store.revokeDevice(d.vault, d.id);
           return json({ ok: true });
         }
@@ -156,13 +179,13 @@ export function createApp(store: SyncStore, blobs: Blobs, c: Config) {
           });
         return json({ error: "接口不存在" }, 404);
       }
-      let device = bearer ? await store.device(sha(bearer)) : undefined;
-      if (!device && secure(c.deviceToken, bearer))
+      let device = bearer ? await store.device(await sha(bearer)) : undefined;
+      if (!device && (await secure(c.deviceToken, bearer)))
         device = {
           id: "personal-bootstrap",
           vault: c.vault,
           name: "个人设备",
-          tokenHash: sha(bearer!),
+          tokenHash: await sha(bearer!),
           revoked: false,
         };
       if (!device) return json({ error: "设备凭据无效，请先绑定" }, 401);
@@ -178,7 +201,11 @@ export function createApp(store: SyncStore, blobs: Blobs, c: Config) {
         });
       if (p === "/manifest" && req.method === "GET") {
         const tag =
-          '"' + sha(vault).slice(0, 16) + "-" + (await store.head(vault)) + '"';
+          '"' +
+          (await sha(vault)).slice(0, 16) +
+          "-" +
+          (await store.head(vault)) +
+          '"';
         if (
           (req.headers.get("if-none-match") || "").split(",").some((value) => {
             const candidate = value.trim();
@@ -208,20 +235,36 @@ export function createApp(store: SyncStore, blobs: Blobs, c: Config) {
         });
       }
       if (p === "/commit" && req.method === "POST") {
-        const change = mutation.parse(JSON.parse((await body(req)).toString()));
+        const change = mutation.parse(
+          JSON.parse(new TextDecoder().decode(await body(req))),
+        );
         if (change.hash === null) {
           if (change.size !== 0 || change.chunks.length)
             throw new Error("删除记录不应携带内容");
         } else {
-          const hasher = createHash("sha256");
+          const hasher = new crypto.DigestStream("SHA-256");
+          const writer = hasher.getWriter();
           let size = 0;
-          for (const h of change.chunks) {
-            const b = await blobs.read(vault, h);
-            if (b.length > CHUNK_SIZE) throw new Error("附件块过大");
-            size += b.length;
-            hasher.update(b);
+          try {
+            for (const h of change.chunks) {
+              const b = await blobs.read(vault, h);
+              if (b.length > CHUNK_SIZE) throw new Error("附件块过大");
+              size += b.length;
+              await writer.write(new Uint8Array(b));
+            }
+            await writer.close();
+          } catch (error) {
+            // Observe the digest rejection before aborting the stream.
+            void hasher.digest.catch(() => {});
+            await writer.abort(error);
+            throw error;
+          } finally {
+            writer.releaseLock();
           }
-          if (size !== change.size || hasher.digest("hex") !== change.hash)
+          const digest = [...new Uint8Array(await hasher.digest)]
+            .map((b) => b.toString(16).padStart(2, "0"))
+            .join("");
+          if (size !== change.size || digest !== change.hash)
             throw new Error("文件完整性校验失败");
         }
         return json(await store.commit(vault, device.id, change));
@@ -238,7 +281,7 @@ export function createApp(store: SyncStore, blobs: Blobs, c: Config) {
             rev: z.number().int(),
             baseRev: z.number().int().min(0),
           })
-          .parse(JSON.parse((await body(req)).toString()));
+          .parse(JSON.parse(new TextDecoder().decode(await body(req))));
         const history = await store.history(vault, d.path);
         const old = history.find((r) => r.rev === d.rev);
         if (!old) return json({ error: "历史版本不存在" }, 404);

@@ -11,3 +11,12 @@ Public preview 0.3.0, checked on 2026-11-02 with Node.js 22.
 - Release source audit: generic Cloudflare template, no author deployment IDs or credentials, synchronized manifest/package/release versions, required assets and license present.
 
 Not yet verified: physical iPhone and Android installation; native desktop UI in the public preview; 5 GB initial transfer, mobile large-file memory and sustained production capacity. This file does not claim marketplace approval. See RELEASING.md for submission steps.
+
+
+## 0.3.1 review remediation — 2026-12-07
+
+The 0.3.0 public Scorecard listed 34 source warnings: unsafe member access (14), unsafe assignment (9), explicit any (4), unsafe arguments (3), Node built-in imports (3), and missing declarative setting definitions (1). Two missing provenance attestations were informational findings. The unused Mutation import was also removed.
+
+0.3.1 includes the backend and Cloudflare directories in official ESLint, with zero warnings allowed. Regression coverage adds legacy/new settings rendering, password masking, validated intervals, reconnect-pauses-sync behavior, forged-token rejection, body limits, missing-chunk aborts and incorrect-hash rejection. Existing Worker/D1/R2, packaged-plugin, binary, conflict, deletion, restore and setup-resume tests remain enabled. These tests run locally; they do not modify a deployed personal backend. Physical mobile testing and a 5 GB initial transfer remain unverified.
+
+Caution is an automated rating, not a manual review queue. Native backend crypto changes require a backend redeploy to affect an existing self-hosted service; the plugin patch remains compatible with the 0.3.0 protocol and backend. Publishing the plugin does not redeploy any user's Worker.

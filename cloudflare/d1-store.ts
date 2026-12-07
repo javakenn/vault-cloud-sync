@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { D1Database } from "@cloudflare/workers-types";
 import {
   Conflict,
@@ -6,17 +7,36 @@ import {
   type Device,
 } from "../backend/src/model.js";
 import type { Mutation, Revision } from "../packages/core/protocol.js";
-const revision = (r: any): Revision => ({
+interface RevisionRow {
+  path: string;
+  rev: number;
+  hash: string | null;
+  chunks: string;
+  size: number;
+  deleted: number;
+  device: string;
+  updated_at: string;
+}
+interface DeviceRow {
+  id: string;
+  vault: string;
+  name: string;
+  token_hash: string;
+  revoked: number;
+}
+const revision = (r: RevisionRow): Revision => ({
   path: r.path,
   rev: Number(r.rev),
   hash: r.hash,
-  chunks: JSON.parse(r.chunks),
+  chunks: z
+    .array(z.string().regex(/^[a-f0-9]{64}$/))
+    .parse(JSON.parse(r.chunks)),
   size: Number(r.size),
   deleted: !!r.deleted,
   device: r.device,
   updatedAt: r.updated_at,
 });
-const device = (r: any): Device => ({
+const device = (r: DeviceRow): Device => ({
   id: r.id,
   vault: r.vault,
   name: r.name,
@@ -35,14 +55,14 @@ export class D1Store implements SyncStore {
     const r = await this.db
       .prepare("SELECT * FROM ob_devices WHERE token_hash=? AND revoked=0")
       .bind(hash)
-      .first();
+      .first<DeviceRow>();
     return r ? device(r) : undefined;
   }
   async devices(vault: string) {
     const r = await this.db
       .prepare("SELECT * FROM ob_devices WHERE vault=? ORDER BY name,id")
       .bind(vault)
-      .all();
+      .all<DeviceRow>();
     return r.results.map(device);
   }
   async addDevice(d: Device) {
@@ -73,14 +93,14 @@ export class D1Store implements SyncStore {
         "SELECT r.* FROM ob_revisions r WHERE r.vault=? AND r.rev=(SELECT MAX(v.rev) FROM ob_revisions v WHERE v.vault=r.vault AND v.path=r.path) ORDER BY r.path",
       )
       .bind(vault)
-      .all();
+      .all<RevisionRow>();
     return r.results.map(revision);
   }
   async revisions(vault: string) {
     const r = await this.db
       .prepare("SELECT * FROM ob_revisions WHERE vault=? ORDER BY rev")
       .bind(vault)
-      .all();
+      .all<RevisionRow>();
     return r.results.map(revision);
   }
   async history(vault: string, path: string) {
@@ -89,12 +109,12 @@ export class D1Store implements SyncStore {
         "SELECT * FROM ob_revisions WHERE vault=? AND path=? ORDER BY rev DESC LIMIT 100",
       )
       .bind(vault, path)
-      .all();
+      .all<RevisionRow>();
     return r.results.map(revision);
   }
   async commit(vault: string, writer: string, c: Mutation): Promise<Revision> {
     // D1 batch is one SQLite transaction. CAS and quota are checked by the INSERT itself.
-    const result = await this.db.batch([
+    const result = await this.db.batch<RevisionRow>([
       this.db
         .prepare("INSERT OR IGNORE INTO ob_vaults(id) VALUES(?)")
         .bind(vault),

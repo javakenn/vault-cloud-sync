@@ -13,7 +13,7 @@ Sync an Obsidian vault across desktop, iPhone and Android using **your own Cloud
 - Authenticated ETags to avoid downloading unchanged manifests.
 - A setup wizard that creates your Cloudflare resources and generates private device installation packages.
 
-This is a community project, not the official Obsidian Sync service. The plugin interface is currently Chinese. On 2026-11-02 the Community directory entry was published and its automated review was in progress; approval and in-app installation are not yet confirmed. Use the manual instructions below if the plugin cannot be installed through Community plugins.
+This is a community project, not the official Obsidian Sync service. The plugin interface is currently Chinese. The plugin is available in the [Community directory](https://community.obsidian.md/plugins/ob-collector). The directory's automated scorecard and manual review are separate: Caution indicates scan findings, not a waiting-list position. Version 0.3.1 addresses the 0.3.0 source warnings and adds release provenance; check the live scorecard for the result of the new scan.
 
 ## Start here: first device, then the others
 

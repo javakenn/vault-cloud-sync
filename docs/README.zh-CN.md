@@ -2,7 +2,7 @@
 
 这是 Obsidian 插件与完整自部署后端。后端的 Worker、D1、私有 R2 都在**你自己的 Cloudflare 账号**中，笔记不会发给作者的服务。插件列表名称是 **Vault Cloud Sync**，设置页标题为「仓库云同步」，插件文件夹 ID 为 `ob-collector`。
 
-2026-11-02：社区条目已公开，自动审核正在进行；尚未确认审核通过或能在 Obsidian 内安装。找不到市场安装入口时，使用下面的手动方式。[英文首页](../README.md) · [隐私说明](../PRIVACY.md)
+社区目录已支持安装：[打开官方安装页](https://community.obsidian.md/plugins/ob-collector)。`Caution` 是自动扫描评级，不是人工审核排队。0.3.1 修复了旧版本的源码警告并增加发布来源证明；新版本最终评级以官方 Scorecard 为准。找不到市场入口时，可使用下面的手动方式。[英文首页](../README.md) · [隐私说明](../PRIVACY.md)
 
 ## 先分清四件事
 
@@ -86,7 +86,7 @@ npm run setup:cloudflare
 
 **① 下载插件的三个文件**
 
-从同一 [0.3.0 Release](https://github.com/javakenn/vault-cloud-sync/releases/tag/0.3.0) 下载附件 `main.js`、`manifest.json`、`styles.css`。不要把页面上的 **Source code ZIP** 当成安装包；它是源码。也不要把含凭据的完整 `mac-vault.zip` 覆盖解压到真实仓库。
+从同一 [0.3.1 Release](https://github.com/javakenn/vault-cloud-sync/releases/tag/0.3.1) 下载附件 `main.js`、`manifest.json`、`styles.css`。不要把页面上的 **Source code ZIP** 当成安装包；它是源码。也不要把含凭据的完整 `mac-vault.zip` 覆盖解压到真实仓库。
 
 **② 创建插件文件夹并放入文件**
 
@@ -124,11 +124,11 @@ npm run setup:cloudflare
 ### 市场安装可用时
 
 1. 在手机 Obsidian 创建本地新仓库，关闭 **存储在 iCloud / Save in iCloud Drive**。
-2. 进入 **设置 → 第三方插件 → 浏览**，搜索 **Vault Cloud Sync**。确认能安装后安装并启用；审核尚未通过或搜不到时使用下面手动路线。
+2. 进入 **设置 → 第三方插件 → 浏览**，搜索 **Vault Cloud Sync**。确认能安装后安装并启用；搜不到或网络无法下载时使用下面手动路线。
 3. 私密发送 `iphone.json` 到手机，作为文本打开，复制完整 JSON，在插件中通过 **导入设备连接配置 → 导入** 添加。
 4. 验证连接、开启双向同步、立即同步。保持 Obsidian 打开，等待电脑的测试笔记和图片出现。
 
-### 审核期间的手动路线
+### 无法使用市场时的手动路线
 
 1. 先在 iPhone Obsidian 创建临时本地仓库，关闭 iCloud 存储，让「文件 → 我的 iPhone → Obsidian」目录出现。
 2. 用 AirDrop 或其他私密传输将 `iphone-vault.zip` 发到手机，在「文件」解压，得到完整 **Cloud Notes**，保留其隐藏 `.obsidian`。
@@ -182,7 +182,7 @@ npm ci
 npm run build
 ```
 
-构建后得到根目录 `main.js`、`manifest.json`、`styles.css`，以及 `dist/ob-collector/` 和 `dist/ob-collector-0.3.0.zip`。将 `dist/ob-collector/` 的内容放到本地仓库配置目录的 `plugins/ob-collector/`，再按第 3 节启用和导入配置。
+构建后得到根目录 `main.js`、`manifest.json`、`styles.css`，以及 `dist/ob-collector/` 和 `dist/ob-collector-0.3.1.zip`。将 `dist/ob-collector/` 的内容放到本地仓库配置目录的 `plugins/ob-collector/`，再按第 3 节启用和导入配置。
 
 `npm run build` **只生成插件程序**；`npm run setup:cloudflare` 才会额外部署后端并生成 `.data` 中含凭据的设备仓库包。公开插件包可以分享，私密设备包不能公开。
 

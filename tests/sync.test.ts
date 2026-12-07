@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sha } from "../backend/src/hash.js";
+import { createHash } from "node:crypto";
+const sha = (data: string) => createHash("sha256").update(data).digest("hex");
 import {
   sync,
   freshState,

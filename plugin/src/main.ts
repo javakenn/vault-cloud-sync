@@ -7,7 +7,9 @@ import {
   Modal,
   TFile,
   requestUrl,
+  requireApiVersion,
   type App,
+  type SettingDefinitionRender,
 } from "obsidian";
 import {
   CHUNK_SIZE,
@@ -437,119 +439,165 @@ export default class CollectorPlugin extends Plugin {
   }
 }
 class CollectorSettings extends PluginSettingTab {
+  private server: string;
+  private token: string;
+  private configText = "";
   constructor(
     app: App,
     private plugin: CollectorPlugin,
   ) {
     super(app, plugin);
+    this.server = plugin.settings.server;
+    this.token = plugin.settings.token;
   }
+  private refresh() {
+    this.server = this.plugin.settings.server;
+    this.token = this.plugin.settings.token;
+    if (requireApiVersion("1.13.0")) this.update();
+    else this.renderLegacy();
+  }
+  // Keep the legacy renderer for Obsidian 1.8–1.12; 1.13+ indexes these rows.
   display() {
-    this.render();
+    this.renderLegacy();
   }
-  private render() {
-    const { containerEl: c } = this;
-    c.empty();
-    new Setting(c).setName("仓库云同步").setHeading();
-    c.createEl("p", {
-      text: "首次连接前保留仓库备份。切换服务或令牌会暂停同步，重新启用后合并本地与云端内容。",
-    });
-    let configText = "";
-    new Setting(c)
-      .setName("导入设备连接配置")
-      .setDesc("在服务网页为本设备生成配置后粘贴到这里。每台设备使用独立令牌。")
-      .addTextArea((t) =>
-        t
-          .setPlaceholder('{"server":"https://…","token":"…"}')
-          .onChange((v) => (configText = v)),
-      )
-      .addButton((b) =>
-        b.setButtonText("导入").onClick(async () => {
-          try {
-            const raw: unknown = JSON.parse(configText);
-            const config = connectionSchema.parse(raw);
-            if (
-              typeof config.server !== "string" ||
-              typeof config.token !== "string" ||
-              config.token.length < 24
+  private renderLegacy() {
+    this.containerEl.empty();
+    for (const definition of this.getSettingDefinitions()) {
+      const setting = new Setting(this.containerEl).setName(definition.name);
+      if (definition.desc) setting.setDesc(definition.desc);
+      definition.render(setting);
+    }
+  }
+  getSettingDefinitions(): (Omit<SettingDefinitionRender, "render"> & {
+    render: (setting: Setting) => void;
+  })[] {
+    return [
+      {
+        name: "导入设备连接配置",
+        desc: "每台设备使用独立令牌。首次连接前保留备份；切换连接会暂停同步，重新启用后合并本地与云端内容。",
+        aliases: ["connection", "import", "连接", "配置"],
+        render: (setting) => {
+          setting
+            .addTextArea((t) =>
+              t
+                .setPlaceholder('{"server":"https://…","token":"…"}')
+                .onChange((v) => {
+                  this.configText = v;
+                }),
             )
-              throw Error("连接配置无效");
-            await this.plugin.reconnect(config.server, config.token);
-            const identity = await this.plugin.api("/identity");
-            this.plugin.settings.vault = identity.vault;
-            await this.plugin.save();
-            new Notice(
-              `已绑定 ${identity.name} · ${identity.vault}，请启用同步`,
+            .addButton((b) =>
+              b.setButtonText("导入").onClick(async () => {
+                try {
+                  const raw: unknown = JSON.parse(this.configText);
+                  const config = connectionSchema.parse(raw);
+                  await this.plugin.reconnect(config.server, config.token);
+                  const identity = await this.plugin.api("/identity");
+                  this.plugin.settings.vault = identity.vault;
+                  await this.plugin.save();
+                  new Notice(
+                    `已绑定 ${identity.name} · ${identity.vault}，请启用同步`,
+                  );
+                  this.refresh();
+                } catch (e) {
+                  new Notice(String(e));
+                }
+              }),
             );
-            this.render();
-          } catch (e) {
-            new Notice(String(e));
-          }
-        }),
-      );
-    let server = this.plugin.settings.server,
-      token = this.plugin.settings.token;
-    new Setting(c).setName("服务地址").addText((t) =>
-      t
-        .setPlaceholder("https://your-worker.your-account.workers.dev")
-        .setValue(server)
-        .onChange((v) => (server = v)),
-    );
-    new Setting(c).setName("设备令牌").addText((t) => {
-      t.inputEl.type = "password";
-      t.setValue(token).onChange((v) => (token = v));
-    });
-    new Setting(c).setName("保存并验证连接").addButton((b) =>
-      b.setButtonText("连接").onClick(async () => {
-        try {
-          await this.plugin.reconnect(server, token);
-          const identity = await this.plugin.api("/identity");
-          this.plugin.settings.vault = identity.vault;
-          await this.plugin.save();
-          const r = await this.plugin.api("/manifest");
-          new Notice(
-            `连接成功：${identity.name} · ${identity.vault}，云端 ${r.files.filter((f: Revision) => !f.deleted).length} 个文件`,
+        },
+      },
+      {
+        name: "服务地址",
+        aliases: ["server", "Cloudflare"],
+        render: (setting) => {
+          setting.addText((t) =>
+            t
+              .setPlaceholder("https://your-worker.your-account.workers.dev")
+              .setValue(this.server)
+              .onChange((v) => {
+                this.server = v;
+              }),
           );
-          this.render();
-        } catch (e) {
-          new Notice(String(e));
-        }
-      }),
-    );
-    c.createEl("p", {
-      text: this.plugin.settings.vault
-        ? "云端仓库：" + this.plugin.settings.vault
-        : "尚未验证连接",
-    });
-    new Setting(c)
-      .setName("启用仓库双向同步")
-      .setDesc("本地修改和删除将传播到其他设备。请勿同时启用其他仓库同步工具。")
-      .addToggle((t) =>
-        t.setValue(this.plugin.settings.enabled).onChange(async (v) => {
-          this.plugin.settings.enabled = v;
-          await this.plugin.save();
-          if (v) void this.plugin.run(true);
-        }),
-      );
-    new Setting(c)
-      .setName("同步间隔（秒）")
-      .setDesc("至少 30 秒；手机需保持 Obsidian 活跃。")
-      .addText((t) =>
-        t
-          .setValue(String(this.plugin.settings.interval))
-          .onChange(async (v) => {
-            const n = Number(v);
-            if (Number.isFinite(n) && n >= 30) {
-              this.plugin.settings.interval = n;
+        },
+      },
+      {
+        name: "设备令牌",
+        aliases: ["token"],
+        render: (setting) => {
+          setting.addText((t) => {
+            t.inputEl.type = "password";
+            t.setValue(this.token).onChange((v) => {
+              this.token = v;
+            });
+          });
+        },
+      },
+      {
+        name: "保存并验证连接",
+        desc: this.plugin.settings.vault
+          ? "云端仓库：" + this.plugin.settings.vault
+          : "尚未验证连接",
+        render: (setting) => {
+          setting.addButton((b) =>
+            b.setButtonText("连接").onClick(async () => {
+              try {
+                await this.plugin.reconnect(this.server, this.token);
+                const identity = await this.plugin.api("/identity");
+                this.plugin.settings.vault = identity.vault;
+                await this.plugin.save();
+                const r = await this.plugin.api("/manifest");
+                new Notice(
+                  `连接成功：${identity.name} · ${identity.vault}，云端 ${r.files.filter((f) => !f.deleted).length} 个文件`,
+                );
+                this.refresh();
+              } catch (e) {
+                new Notice(String(e));
+              }
+            }),
+          );
+        },
+      },
+      {
+        name: "启用仓库双向同步",
+        desc: "本地修改和删除将传播到其他设备。请勿同时启用其他仓库同步工具。",
+        aliases: ["sync", "同步开关"],
+        render: (setting) => {
+          setting.addToggle((t) =>
+            t.setValue(this.plugin.settings.enabled).onChange(async (v) => {
+              this.plugin.settings.enabled = v;
               await this.plugin.save();
-              this.plugin.schedule();
-            }
-          }),
-      );
-    new Setting(c)
-      .setName("立即同步")
-      .addButton((b) =>
-        b.setButtonText("同步").onClick(() => void this.plugin.run(true)),
-      );
+              if (v) void this.plugin.run(true);
+            }),
+          );
+        },
+      },
+      {
+        name: "同步间隔（秒）",
+        desc: "至少 30 秒；手机需保持 Obsidian 活跃。",
+        aliases: ["interval", "自动同步"],
+        render: (setting) => {
+          setting.addText((t) =>
+            t
+              .setValue(String(this.plugin.settings.interval))
+              .onChange(async (v) => {
+                const n = Number(v);
+                if (Number.isFinite(n) && n >= 30) {
+                  this.plugin.settings.interval = n;
+                  await this.plugin.save();
+                  this.plugin.schedule();
+                }
+              }),
+          );
+        },
+      },
+      {
+        name: "立即同步",
+        render: (setting) => {
+          setting.addButton((b) =>
+            b.setButtonText("同步").onClick(() => void this.plugin.run(true)),
+          );
+        },
+      },
+    ];
   }
 }
 class HistoryModal extends Modal {

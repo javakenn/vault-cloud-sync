@@ -1,4 +1,4 @@
 export interface Blobs {
-  read(vault: string, hash: string): Promise<Buffer>;
-  write(vault: string, data: Buffer): Promise<string>;
+  read(vault: string, hash: string): Promise<Uint8Array>;
+  write(vault: string, data: Uint8Array): Promise<string>;
 }

@@ -23,7 +23,7 @@ async function fixture(t: any, readOnly = false) {
       },
       serviceBindings: {
         ASSETS: async () =>
-          new Response(await readFile("public/ob-collector-0.3.0.zip")),
+          new Response(await readFile("public/ob-collector-0.3.1.zip")),
       },
     }),
   );
@@ -59,7 +59,7 @@ test("actual Cloudflare Worker uses D1/R2 for authenticated file lifecycle and a
   const a = await f.issue("notes", "Mac"),
     b = await f.issue("other", "Phone");
   const data = Buffer.from("Cloudflare 独立存储验证"),
-    hash = sha(data);
+    hash = await sha(data);
   assert.equal(
     (await f.call("/chunks", a.token, "PUT", undefined, data)).status,
     200,
@@ -111,7 +111,7 @@ test("actual Cloudflare Worker uses D1/R2 for authenticated file lifecycle and a
 });
 test("D1 concurrent CAS accepts one writer and quota failures cannot advance revision or usage", async (t) => {
   const f = await fixture(t),
-    c = { path: "a.md", hash: sha("a"), chunks: [], size: 1, baseRev: 0 };
+    c = { path: "a.md", hash: await sha("a"), chunks: [], size: 1, baseRev: 0 };
   const results = await Promise.allSettled([
     f.store.commit("v", "one", c),
     f.store.commit("v", "two", c),
@@ -173,7 +173,7 @@ test("D1 transaction rolls back both metadata and inserted revision when account
     f.store.commit("rollback", "device", {
       path: "x.md",
       baseRev: 0,
-      hash: sha("x"),
+      hash: await sha("x"),
       chunks: [],
       size: 1,
     }),
@@ -206,4 +206,58 @@ test("compressed weak ETags retain authenticated 304 semantics", async (t) => {
     headers: { "if-none-match": "W/" + tag },
   });
   assert.equal(unauth.status, 401);
+});
+
+test("native authentication rejects forged admin tokens and streaming validation cannot advance revisions", async (t) => {
+  const f = await fixture(t);
+  for (const token of [
+    "",
+    "bad",
+    admin.slice(0, -1) + "x",
+    admin + "x",
+    "é".repeat(40),
+  ]) {
+    assert.equal((await f.call("/admin/devices", token)).status, 401);
+  }
+  const a = await f.issue("notes", "Stream test");
+  const data = Buffer.from("verified content");
+  const hash = await sha(data);
+  const change = {
+    path: "stream.md",
+    baseRev: 0,
+    hash,
+    chunks: [hash],
+    size: data.length,
+  };
+  // Missing chunks abort the incremental digest without an unhandled rejection.
+  assert.equal((await f.call("/commit", a.token, "POST", change)).status, 400);
+  assert.equal(await f.store.head("notes"), 0);
+  assert.equal(
+    (
+      await f.call(
+        "/chunks",
+        a.token,
+        "PUT",
+        undefined,
+        Buffer.alloc(1024 * 1024 + 1),
+      )
+    ).status,
+    413,
+  );
+  assert.equal(
+    (await f.call("/chunks", a.token, "PUT", undefined, data)).status,
+    200,
+  );
+  assert.equal(
+    (
+      await f.call("/commit", a.token, "POST", {
+        ...change,
+        hash: await sha("forged"),
+      })
+    ).status,
+    400,
+  );
+  assert.equal(await f.store.head("notes"), 0);
+  assert.equal((await f.call("/commit", a.token, "POST", change)).status, 200);
+  assert.equal(await f.store.head("notes"), 1);
 });

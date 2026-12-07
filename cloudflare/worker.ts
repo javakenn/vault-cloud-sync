@@ -20,7 +20,17 @@ export default {
       vault: env.VAULT_ID || "notes",
       assets: {
         fetch: (req: Request) =>
-          env.ASSETS.fetch(req as any) as unknown as Promise<Response>,
+          env.ASSETS.fetch(req.url, {
+            method: req.method,
+            headers: [...req.headers],
+          }).then(
+            async (response) =>
+              new Response(await response.arrayBuffer(), {
+                status: response.status,
+                statusText: response.statusText,
+                headers: [...response.headers],
+              }),
+          ),
       },
       readOnly: env.READ_ONLY === "1",
     })(request);

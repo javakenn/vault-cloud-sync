@@ -10,11 +10,11 @@ The backend is deployed once. Install the plugin separately in each **local Obsi
 | --- | --- |
 | New disposable desktop vault | The generated `mac-vault.zip` (plugin and connection already included) |
 | Existing desktop vault | Three plugin release files + `mac.json` |
-| iPhone/Android while marketplace approval is pending | Its generated device vault ZIP; platform limitations below |
+| iPhone/Android without access to Community downloads | Its generated device vault ZIP; platform limitations below |
 | Community installation is available for your account | Install **Vault Cloud Sync** in each local vault, then import that device's JSON |
 | Build rather than download | [Build from source](#build-the-plugin-from-source) |
 
-The Community entry was published on 2026-11-02 with automated review in progress. This is not confirmation of approval. If search/install is unavailable, use manual installation. Installing from Community plugins still does not deploy the backend or supply a device token.
+The plugin is listed in the [official Community directory](https://community.obsidian.md/plugins/ob-collector). Caution is an automated scan rating, not a manual review queue. If search/install is unavailable, use manual installation. Installing from Community plugins still does not deploy the backend or supply a device token.
 
 ## New desktop vault
 
@@ -32,11 +32,11 @@ First keep an independent backup, including the existing hidden config folder. I
 
 ### A. Download the plugin files
 
-Download these **three individual attachments** from the same [GitHub Release](https://github.com/javakenn/vault-cloud-sync/releases/tag/0.3.0):
+Download these **three individual attachments** from the same [GitHub Release](https://github.com/javakenn/vault-cloud-sync/releases/tag/0.3.1):
 
-- [main.js](https://github.com/javakenn/vault-cloud-sync/releases/download/0.3.0/main.js)
-- [manifest.json](https://github.com/javakenn/vault-cloud-sync/releases/download/0.3.0/manifest.json)
-- [styles.css](https://github.com/javakenn/vault-cloud-sync/releases/download/0.3.0/styles.css)
+- [main.js](https://github.com/javakenn/vault-cloud-sync/releases/download/0.3.1/main.js)
+- [manifest.json](https://github.com/javakenn/vault-cloud-sync/releases/download/0.3.1/manifest.json)
+- [styles.css](https://github.com/javakenn/vault-cloud-sync/releases/download/0.3.1/styles.css)
 
 The automatically generated **Source code ZIP** is source, not the three-file install package. Your generated `mac-vault.zip` is a complete empty vault with private credentials; do not unpack it over a real vault to install just the plugin.
 
@@ -82,7 +82,7 @@ Do not deploy another backend on the phone. Use the **same service and cloud vau
 3. Transfer `iphone.json` privately to the device. Open it as text, copy the complete JSON and import using **导入设备连接配置 → 导入**.
 4. Verify **连接**, enable **启用仓库双向同步**, run **同步** and wait for the computer's test note/image. Edit on the phone, sync, then sync the computer to confirm both directions.
 
-This route depends on directory approval and availability. If the plugin is not installable, do not assume the backend has failed.
+This route requires access to the Community directory and its downloads. If the plugin is not installable, do not assume the backend has failed.
 
 ### Manual route while review is pending
 
@@ -119,6 +119,6 @@ npm ci
 npm run build
 ```
 
-This creates `main.js`, `manifest.json` (already in the root), `styles.css`, an install folder at `dist/ob-collector/`, and `dist/ob-collector-0.3.0.zip`. Copy the **contents** of `dist/ob-collector/` to your local vault's `plugins/ob-collector/` folder, or unzip that public plugin ZIP to get the plugin folder. This builds plugin code only; it does not create Cloudflare infrastructure, upload your notes, or configure a device token.
+This creates `main.js`, `manifest.json` (already in the root), `styles.css`, an install folder at `dist/ob-collector/`, and `dist/ob-collector-0.3.1.zip`. Copy the **contents** of `dist/ob-collector/` to your local vault's `plugins/ob-collector/` folder, or unzip that public plugin ZIP to get the plugin folder. This builds plugin code only; it does not create Cloudflare infrastructure, upload your notes, or configure a device token.
 
 `npm run setup:cloudflare` runs the build automatically and additionally deploys the backend and generates **private** device vault ZIPs under `.data`. Do not confuse a public plugin ZIP with a private device ZIP.
